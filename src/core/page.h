@@ -79,7 +79,7 @@ a{color:inherit}
   <button data-t="removed">Removed</button>
  </div>
  <div class="row"><input id="q" type="search" placeholder="Search plugins, makers, sounds"><select id="kind"><option value="">All types</option><option value="instrument">Instruments</option><option value="effect">Effects</option><option value="addin">Addins</option><option value="followed">&#9733; Followed makers</option></select></div>
- <div class="row"><select id="sort"><option value="dl">Most downloaded</option><option value="new">Newest</option><option value="az">A to Z</option></select><select id="style"><option value="">All sounds</option></select></div>
+ <div class="row"><select id="sort"><option value="dl">Top downloads</option><option value="new">Newest</option><option value="az">A to Z</option></select><select id="style"><option value="">All sounds</option></select></div>
  <div class="row"><select id="drive"></select></div>
 </header>
 <main>
@@ -157,7 +157,7 @@ function render(){
  var tools=$('tools');tools.replaceChildren();
  if(tab==='updates'&&out.length){var ua=el('button','go','Update all ('+out.length+')');ua.onclick=function(){if(!confirm('Update all '+out.length+' plugins? Your own files are kept, and old versions go to Removed Plugins.'))return;plugins.forEach(function(p){var iv=installedVersion(p);if(iv&&p.can&&newer(iv.version,p.version))act('install',p.id,null);});};tools.appendChild(ua);}
  if(tab==='tested'||tab==='untested'){var sp=el('button',null,picking?'Done selecting':'Select several');sp.onclick=function(){picking=!picking;if(!picking)picked={};selbar();render();};tools.appendChild(sp);}
- box.replaceChildren.apply(box,out.length?out:[el('div','empty',tab==='updates'?'Everything is up to date.':'Nothing here.')]);
+ box.replaceChildren.apply(box,out.length?out:[el('div','empty',tab==='updates'?'All your plugins are current.':'Nothing here.')]);
 }
 function show(s){
  $('st').textContent=s.status+(s.queued?' ('+s.queued+' waiting)':'');$('sd').textContent=s.error||s.detail||'';

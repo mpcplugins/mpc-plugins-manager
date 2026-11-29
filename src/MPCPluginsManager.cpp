@@ -89,7 +89,7 @@ enum ActionFrame { aInstall, aUpdate, aRemove, aRestore, aWorking, aNotHere, aBl
 enum BadgeFrame { bBlank, bStable, bBeta, bUntested, bInstalled, bNew, kBadgeFrames };
 enum ChipFrame { chNone, chTested, chOther, kChipFrames };
 
-const char* const kSorts[] = {"Most downloaded", "Newest", "A to Z"};
+const char* const kSorts[] = {"Top downloads", "Newest", "A to Z"};
 const char* const kTypes[] = {"All types", "Instruments", "Effects", "Addins", "Followed"};
 constexpr int kNumTypes = 5;
 
@@ -402,7 +402,7 @@ private:
         {
             std::vector<std::string> ids;
             { std::lock_guard<std::mutex> g(listMu_); for (auto& it : all_) if (it.update) ids.push_back(it.id); }
-            if (ids.empty()) note("Everything is up to date");
+            if (ids.empty()) note("All your plugins are current");
             else if (!confirmed("updateall")) note("Tap UPDATE ALL again to update " + std::to_string(ids.size()));
             else { for (auto& id : ids) manager_->request("install", id); note("Updating " + std::to_string(ids.size()) + " plugins"); }
         }
@@ -666,7 +666,7 @@ private:
             }
             else
             {
-                std::string empty = (c == 0 && shown.empty()) ? (view == 3 ? "Everything is up to date" : s.plugins.empty() ? "Getting the plugin list..." : "Nothing here") : "";
+                std::string empty = (c == 0 && shown.empty()) ? (view == 3 ? "All your plugins are current" : s.plugins.empty() ? "Getting the plugin list..." : "Nothing here") : "";
                 for (CardField f : {cName, cMaker, cMeta, cAboutA, cAboutB, cStats, cVersion, cTested}) texts.emplace_back(card(c, f), f == cName ? empty : "");
                 thumbFrame(c, 0, frame);
                 frame(card(c, cBadge), bBlank, kBadgeFrames);

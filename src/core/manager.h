@@ -163,7 +163,7 @@ public:
     {
         if (op != "install" && op != "remove" && op != "restore" && op != "refresh" && op != "drive" && op != "cancel"
             && op != "rate" && op != "reason")
-            return "unknown request";
+            return "no such command";
         if (op == "cancel") { cancel_ = true; return "Stopping the current download"; }
         std::lock_guard<std::mutex> g(jobsMu_);
         if (jobs_.size() >= 50) return "Too many requests waiting; try again in a moment";
