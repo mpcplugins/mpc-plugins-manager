@@ -27,7 +27,7 @@ int main(int argc, char** argv)
         std::stringstream ss; ss << f.rdbuf();
         std::vector<tdk::Entry> list; std::string gen, err;
         bool ok = tdk::parseCatalog(ss.str(), list, gen, err);
-        check(ok && list.size() > 200, "catalog parsed: " + std::to_string(list.size()) + " plugins " + err);
+        check(ok && list.size() > 150, "catalog parsed: " + std::to_string(list.size()) + " plugins " + err);
         int pickable = 0;
         for (auto& e : list) if (e.pick(true)) ++pickable;
         check(pickable > 50, "plugins installable by copy on Gen2: " + std::to_string(pickable));

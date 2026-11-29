@@ -106,8 +106,8 @@ function showPin(msg){$('pinbox').style.display='flex';$('pinerr').textContent=m
 $('go').onclick=function(){pin=$('pin').value.trim();poll(true);};
 $('pin').onkeyup=function(e){if(e.key==='Enter')$('go').onclick();};
 // Tested counts only when it was tested on this kind of MPC (Gen1 or Gen2), like the model pages on thediskking.com.
-function testedHere(p){return p.tier==='verified'&&(!p.tested||!state||p.tested.split(',').indexOf(state.gen)>=0);}
-function builtBoth(p){return !testedHere(p)&&p.tier==='verified'&&p.both;}
+function testedHere(p){return p.status==='tested'&&(!p.tested||!state||p.tested.split(',').indexOf(state.gen)>=0);}
+function builtBoth(p){return !testedHere(p)&&p.status==='tested'&&p.both;}
 function newer(a,b){a=String(a||'').replace(/^v/i,'').split(/[-+]/)[0].split('.');b=String(b||'').replace(/^v/i,'').split(/[-+]/)[0].split('.');for(var i=0;i<Math.max(a.length,b.length);i++){var x=parseInt(a[i]||'0',10)||0,y=parseInt(b[i]||'0',10)||0;if(x!==y)return y>x;}return false;}
 function installedVersion(p){if(!state)return null;var f=p.folders?p.folders.split('|'):[];for(var i=0;i<f.length;i++){if(f[i]&&state.installed.hasOwnProperty(f[i]))return {folder:f[i],version:state.installed[f[i]]};}return null;}
 function act(op,arg,confirmText){if(confirmText&&!confirm(confirmText))return;
@@ -115,7 +115,7 @@ function act(op,arg,confirmText){if(confirmText&&!confirm(confirmText))return;
 function card(p){
  var c=el('div','card');var iv=installedVersion(p);
  if(fresh(p))c.appendChild(el('span','strip t-new','\u2605 NEW from '+p.maker));
- var st=testedHere(p)?['t-ok','✓ Tested & working on '+(state&&state.gen==='gen2'?'Gen2':'Gen1')]:builtBoth(p)?['t-un','Tested on '+String(p.tested).replace(/gen/g,'Gen')+', built for your MPC']:p.tier==='verified'?['t-un','Tested on '+String(p.tested).replace(/gen/g,'Gen')+' only, not on your MPC']:p.tier==='experimental'?['t-beta','⚠ Beta / unfinished']:['t-un','Not yet tested'];
+ var st=testedHere(p)?['t-ok','✓ Tested & working on '+(state&&state.gen==='gen2'?'Gen2':'Gen1')]:builtBoth(p)?['t-un','Tested on '+String(p.tested).replace(/gen/g,'Gen')+', built for your MPC']:p.status==='tested'?['t-un','Tested on '+String(p.tested).replace(/gen/g,'Gen')+' only, not on your MPC']:p.status==='beta'?['t-beta','⚠ Beta / unfinished']:['t-un','Not yet tested'];
  c.appendChild(el('span','strip '+st[0],st[1]));
  c.appendChild(el('div','name',p.name));
  var mt=el('div','meta','by ');var mk=el('span','mk',p.maker);mk.onclick=function(){makerOnly=p.maker;render();window.scrollTo(0,0);};mt.appendChild(mk);

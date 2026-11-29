@@ -29,22 +29,22 @@ int main(int argc, char** argv)
     fs::remove_all(drive, ec);
     fs::create_directories(drive / "VST2 Plugins" / "The Disk King - VST - MPC Plugins Manager");
     fs::create_directories(drive / "MPC Plugins Manager");
-    std::string cols = "id\tname\tmaker\tkind\ttier\tversion\ttested_on\tdownloads\tuser_files\tsummary";
+    std::string cols = "id\tname\tmaker\tkind\tstatus\tversion\ttested_on\tdownloads\tuser_files\tsummary";
     for (const char* k : {"sdk", "gen1", "gen2"})
         for (const char* c : {"_url", "_sha256", "_size", "_folder", "_inside", "_copy_ok"}) cols += std::string("\t") + k + c;
     std::ofstream cat(drive / "MPC Plugins Manager" / "catalog.tsv", std::ios::binary);
     cat << "#mpcplugins-tsv\t1\t2026-11-19T00:00:00Z\n" << cols << "\n";
     // Acid: only a Gen2 build, inside portable/. Dexed: a works-on-both build. Bad: wrong checksum.
-    cat << "acid\tAcid\tsd88me\tinstrument\tverified\t3.0.1\tgen2\t100\t\tTB-303 style\t"
+    cat << "acid\tAcid\tsd88me\tinstrument\ttested\t3.0.1\tgen2\t100\t\tTB-303 style\t"
         << "\t\t\t\t\t0\t" << "\t\t\t\t\t0\t"
         << "file://" << argv[2] << "\t" << argv[3] << "\t1\tsd88me - VST - Acid\tAcid-3.0.1/portable\t1\n";
-    cat << "dexed-dx7\tDexed DX7\tsd88me\tinstrument\tverified\t2.0.5\tgen2\t90\t\tFM\t"
+    cat << "dexed-dx7\tDexed DX7\tsd88me\tinstrument\ttested\t2.0.5\tgen2\t90\t\tFM\t"
         << "file://" << argv[4] << "\t" << argv[5] << "\t1\tsd88me - VST - Dexed (DX7)\t\t1\t" << "\t\t\t\t\t0\t" << "\t\t\t\t\t0\n";
     if (argc > 7)   // a Gen2 release with no plugin.json: the manager writes one from mpc-plugin.json
-        cat << "boris-granular\tBoris Granular\tsd88me\teffect\tlisted\t1.0.1\t\t1\t\tgranular\t"
+        cat << "boris-granular\tBoris Granular\tsd88me\teffect\tuntested\t1.0.1\t\t1\t\tgranular\t"
             << "\t\t\t\t\t0\t" << "\t\t\t\t\t0\t"
             << "file://" << argv[6] << "\t" << argv[7] << "\t1\tsd88me - VST - Boris Granular\tBoris-Granular-1.0.1/portable\t0\n";
-    cat << "bad\tBad\tx\tinstrument\tlisted\t1.0.0\t\t1\t\tbad\t"
+    cat << "bad\tBad\tx\tinstrument\tuntested\t1.0.0\t\t1\t\tbad\t"
         << "file://" << argv[4] << "\t" << std::string(64, 'a') << "\t1\tx - VST - Bad\t\t1\t" << "\t\t\t\t\t0\t" << "\t\t\t\t\t0\n";
     cat.close();
 

@@ -16,17 +16,17 @@ struct Build
 
 struct Entry
 {
-    std::string id, name, maker, kind, tier, version, testedOn, userFiles, summary, style, screenshot, updated;
+    std::string id, name, maker, kind, status, version, testedOn, userFiles, summary, style, screenshot, updated;
     std::string notes, history, needs;          // newest release notes, 'ver|date|downloads;...', what it needs
     long long downloads = 0;
     int featured = 0;                          // 1, 2, 3...: hand-picked by The Disk King, shown first
     double rating = 0; int ratingCount = 0;    // users' star rating (from thediskking.com)
     Build sdk, gen1, gen2;
 
-    bool tested() const { return tier == "verified"; }
+    bool tested() const { return status == "tested"; }
     // One download for every MPC (made with the MPC Plugin SDK: 32-bit Gen1 and 64-bit Gen2 code in one folder).
     bool universal() const { return sdk.copyOk && !sdk.url.empty(); }
-    bool beta() const { return tier == "experimental"; }
+    bool beta() const { return status == "beta"; }
 
     // The download to use on this MPC: one that already has plugin.json first (works-on-both, then our
     // generation's); else our generation's build with a plugin folder, for which we write plugin.json ourselves.
@@ -107,8 +107,9 @@ inline bool parseCatalog(const std::string& text, std::vector<Entry>& out, std::
     std::vector<std::string> cols = splitTabs(lines[1]);
     std::map<std::string, size_t> at;
     for (size_t i = 0; i < cols.size(); ++i) at[cols[i]] = i;
-    for (const char* need : {"id", "name", "tier", "version", "sdk_url", "gen1_url", "gen2_url"})
+    for (const char* need : {"id", "name", "version", "sdk_url", "gen1_url", "gen2_url"})
         if (!at.count(need)) { error = std::string("the plugin list is missing the column ") + need; return false; }
+    if (!at.count("status") && !at.count("tier")) { error = "the plugin list is missing the column status"; return false; }
 
     for (size_t i = 2; i < lines.size(); ++i)
     {
@@ -125,7 +126,11 @@ inline bool parseCatalog(const std::string& text, std::vector<Entry>& out, std::
             return v;
         };
         Entry e;
-        e.id = get("id"); e.name = get("name"); e.maker = get("maker"); e.kind = get("kind"); e.tier = get("tier");
+        e.id = get("id"); e.name = get("name"); e.maker = get("maker"); e.kind = get("kind"); e.status = get("status");
+        if (e.status.empty()) {   // lists written before Nov 2026 name it differently
+            std::string old = get("tier");
+            e.status = old == "verified" ? "tested" : old == "experimental" ? "beta" : old.empty() ? "" : "untested";
+        }
         e.version = get("version"); e.testedOn = get("tested_on"); e.userFiles = get("user_files"); e.summary = get("summary");
         e.style = get("style"); e.updated = get("updated"); e.screenshot = get("screenshot");
         e.notes = get("notes"); e.history = get("history"); e.needs = get("needs");
