@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -78,10 +79,20 @@ constexpr int kMoreTitle = kDMore + 1;           // text: "MORE FROM <maker>"
 constexpr int kMoreHint = kMoreTitle + 1;        // text: "6 more from <maker>: roll up" / "Roll down: back to the top"
 constexpr int kMTile = kMoreHint + 1;            // per tile: Thumb, Thumb Bank, Name
 constexpr int kMOpen = kMTile + 3 * kMoreTiles;  // per tile: tap to open it
-constexpr int kNumParams = kMOpen + kMoreTiles;
+// added in 1.6: search plugins by name with an on-screen keyboard
+constexpr int kSearchTap = kMOpen + kMoreTiles;  // the magnifier button: opens (or closes) the keyboard
+constexpr int kSearchOpen = kSearchTap + 1;      // 1 = the keyboard is showing (over the cards)
+constexpr int kSearchText = kSearchOpen + 1;     // text: what was typed
+constexpr int kSearchCount = kSearchText + 1;    // text: "12 found"
+constexpr int kKey0 = kSearchCount + 1;          // the keys, in kKeyChars order, then SPACE, DEL, CLEAR, DONE
+const char* const kKeyChars = "1234567890QWERTYUIOPASDFGHJKLZXCVBNM";   // must match KEYS in make_skin.py
+constexpr int kNumChars = 36, kKeySpace = 36, kKeyDel = 37, kKeyClear = 38, kKeyDone = 39, kNumKeys = 40;
+constexpr size_t kMaxSearch = 20;
+constexpr int kNumParams = kKey0 + kNumKeys;
 // must match THEME_ORDER in make_skin.py
 const char* const kThemes[] = {"Disk King", "Light", "Dark", "Midnight", "MPC Red", "Studio Green", "Ocean", "Purple Haze", "Sunset", "High Contrast"};
 constexpr int kNumThemes = 10;
+constexpr int kDefaultTheme = 2;   // "Dark": the look a new MPC starts with (Jason 11-30)
 constexpr int card(int c, CardField f) { return kCardBase + c * kPerCard + f; }
 
 // picture frames (must match make_skin.py)
@@ -129,7 +140,7 @@ public:
                 if (std::string(f) == "Action") { std::string id = "action" + std::to_string(c); addParam(mpc::boolParam(id.c_str(), name.c_str(), false)); }
                 else addText(name.c_str());
             }
-        addParam(mpc::choiceParam("themepick", "Theme Pick", std::vector<std::string>(kThemes, kThemes + kNumThemes), 0));
+        addParam(mpc::choiceParam("themepick", "Theme Pick", std::vector<std::string>(kThemes, kThemes + kNumThemes), kDefaultTheme));
         addParam(mpc::boolParam("detailopen", "Detail Open", false));
         addParam(mpc::boolParam("back", "Back", false));
         addParam(mpc::boolParam("detailaction", "Detail Action", false));
@@ -147,6 +158,11 @@ public:
         for (int t = 1; t <= kMoreTiles; ++t)
             for (const char* f : {"M Thumb", "M Thumb Bank", "M Name"}) addText((std::string(f) + " " + std::to_string(t)).c_str());
         for (int t = 1; t <= kMoreTiles; ++t) { std::string id = "mopen" + std::to_string(t), n = "M Open " + std::to_string(t); addParam(mpc::boolParam(id.c_str(), n.c_str(), false)); }
+        addParam(mpc::boolParam("searchtap", "Search Tap", false));
+        addParam(mpc::boolParam("searchopen", "Search Open", false));
+        addText("Search Text");
+        addText("Search Count");
+        for (int k = 0; k < kNumKeys; ++k) { std::string id = "key" + std::to_string(k), n = "Key " + std::to_string(k); addParam(mpc::boolParam(id.c_str(), n.c_str(), false)); }
         text_.assign(kNumParams, std::string());
         text_[kStatus] = "Starting...";
         text_[card(0, cName)] = "MPC Plugins Manager";
@@ -174,6 +190,8 @@ public:
         if ((index >= kPrev && index <= kUpdateAll) || isAction(index) || index == kBack || index == kDetailAction || index == kFavTap || (index >= kMakerTap && index < kMakerTap1 + kCards) || (index >= kOpen1 && index < kOpen1 + kCards))
         { if (on) pressed_.fetch_or(bit(index)); return; }
         if (index >= kMOpen && index < kMOpen + kMoreTiles) { if (on) pressed2_.fetch_or(1u << (index - kMOpen)); return; }
+        if (index == kSearchTap || (index >= kKey0 && index < kKey0 + kNumKeys))
+        { if (on) pressed3_.fetch_or(index == kSearchTap ? 1ull << kNumKeys : 1ull << (index - kKey0)); return; }
         if (index == kDScroll) { scrollDirty_ = true; return; }   // the page scroll: a light update only (see watch())
         if (index == kShow || index == kScroll || index == kThemePick) dirty_ = true;
     }
@@ -182,7 +200,8 @@ public:
     {
         if (index == kShow) { static const char* v[] = {"Tested", "Untested", "Installed", "Updates", "Removed"}; int i = (int)plainValue; out = v[i < 0 ? 0 : i > 4 ? 4 : i]; return true; }
         if (index == kThemePick) { int i = (int)plainValue; out = kThemes[i < 0 ? 0 : i >= kNumThemes ? kNumThemes - 1 : i]; return true; }
-        bool moreText = index == kMoreTitle || index == kMoreHint || (index >= kMTile && index < kMOpen && (index - kMTile) % 3 == 2);
+        bool moreText = index == kMoreTitle || index == kMoreHint || (index >= kMTile && index < kMOpen && (index - kMTile) % 3 == 2)
+                     || index == kSearchText || index == kSearchCount;
         if (!moreText && (index < kStatus || isAction(index) || (index >= kThemePick && index < kDText) || index >= kFavTap)) return false;
         std::lock_guard<std::mutex> g(textMu_);
         out = text_[(size_t)index];
@@ -196,7 +215,7 @@ private:
         info.name         = "MPC Plugins Manager";
         info.vendor       = "The Disk King";
         info.uniqueId     = MPC_FOURCC('T', 'D', 'K', 'M');   // must match plugin.json "uid": "TDKM"
-        info.version      = 1501;
+        info.version      = 1600;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -256,6 +275,8 @@ private:
             if (presses) handlePresses(presses);
             unsigned more = pressed2_.exchange(0);
             if (more) handleMore(more);
+            unsigned long long keys = pressed3_.exchange(0);
+            if (keys) { handleKeys(keys); more = 1; }
             unsigned now = manager_->changeCount();
             if (presses || more || dirty_.exchange(false) || now != seen || clock() - lastSlow > 5.0)
             {
@@ -309,7 +330,9 @@ private:
         std::string saved = tdk::readText(themeFile());
         while (!saved.empty() && (saved.back() == '\n' || saved.back() == '\r')) saved.pop_back();
         for (int i = 0; i < kNumThemes; ++i)
-            if (saved == kThemes[i]) { set(kThemePick, (float)i); notifyHostParameterChanged(kThemePick); }
+            if (saved == kThemes[i]) { set(kThemePick, (float)i); notifyHostParameterChanged(kThemePick); return; }
+        set(kThemePick, (float)kDefaultTheme);          // nothing picked yet on this MPC: start in Dark
+        notifyHostParameterChanged(kThemePick);
     }
 
     void saveTheme(int i)
@@ -362,7 +385,8 @@ private:
         if (has(kSortTap)) { sort_ = (sort_ + 1) % 3; goPage(0, size); }
         if (has(kTypeTap))                              // (from a maker's page: back to the normal list)
         {
-            if (!makerOnly_.empty()) makerOnly_.clear();
+            if (!search_.empty()) { search_.clear(); note("Search cleared"); }
+            else if (!makerOnly_.empty()) makerOnly_.clear();
             else type_ = (type_ + 1) % kNumTypes;
             goPage(0, size);
         }
@@ -384,6 +408,7 @@ private:
             if (!mk.empty())
             {
                 makerOnly_ = mk;
+                search_.clear();
                 set(kDetailOpen, 0.0f);
                 notifyHostParameterChanged(kDetailOpen);
                 goPage(0, size);
@@ -451,6 +476,66 @@ private:
             doAction(it);
         }
         dirty_ = true;
+    }
+
+    // 1.6: the magnifier and the on-screen keyboard. Typing filters the list at once (every plugin, whatever the tab).
+    void handleKeys(unsigned long long keys)
+    {
+        auto open = [&](bool on) { set(kSearchOpen, on ? 1.0f : 0.0f); notifyHostParameterChanged(kSearchOpen); };
+        if (keys & (1ull << kNumKeys))
+        {
+            release(kSearchTap);
+            if (getBool(kSearchOpen)) open(false);
+            else
+            {
+                makerOnly_.clear();
+                set(kDetailOpen, 0.0f);
+                notifyHostParameterChanged(kDetailOpen);
+                open(true);
+            }
+        }
+        for (int k = 0; k < kNumKeys; ++k)
+        {
+            if (!(keys & (1ull << k))) continue;
+            release(kKey0 + k);
+            if (!getBool(kSearchOpen)) continue;
+            if (k < kNumChars) { if (search_.size() < kMaxSearch) search_ += kKeyChars[k]; }
+            else if (k == kKeySpace) { if (!search_.empty() && search_.back() != ' ' && search_.size() < kMaxSearch) search_ += ' '; }
+            else if (k == kKeyDel) { if (!search_.empty()) search_.pop_back(); }
+            else if (k == kKeyClear) search_.clear();
+            else if (k == kKeyDone)
+            {
+                while (!search_.empty() && search_.back() == ' ') search_.pop_back();
+                open(false);
+            }
+        }
+        int size;
+        { std::lock_guard<std::mutex> g(listMu_); size = (int)list_.size(); }
+        goPage(0, size);
+        dirty_ = true;
+    }
+
+    // Letters and numbers only, small: "KING SP-1200" -> "kingsp1200"
+    static std::string squash(const std::string& s)
+    {
+        std::string o;
+        for (char ch : s) if (std::isalnum((unsigned char)ch)) o += (char)std::tolower((unsigned char)ch);
+        return o;
+    }
+    // Every typed word is somewhere in the name: "sp 1200" and "SP1200" both find "KING SP-1200".
+    bool searchMatch(const std::string& name) const
+    {
+        std::string n = squash(name);
+        size_t s0 = 0;
+        while (s0 <= search_.size())
+        {
+            size_t e0 = search_.find(' ', s0);
+            if (e0 == std::string::npos) e0 = search_.size();
+            std::string w = squash(search_.substr(s0, e0 - s0));
+            if (!w.empty() && n.find(w) == std::string::npos) return false;
+            s0 = e0 + 1;
+        }
+        return true;
     }
 
     // The MORE FROM part of a plugin's page, from the cache rebuild() keeps. Roll a finger up on the page: each step
@@ -597,6 +682,11 @@ private:
             bool typeOk = type_ == 0 || (type_ == 1 && e.kind == "instrument") || (type_ == 2 && e.kind == "effect") || (type_ == 3 && e.kind == "addin")
                        || (type_ == 4 && follow_.count(e.maker));
             all.push_back(it);
+            if (!search_.empty())                        // 1.6: a search: every plugin whose name matches, whatever the tab
+            {
+                if (searchMatch(e.name)) shown.push_back(it);
+                continue;
+            }
             if (!makerOnly_.empty())                     // a maker's page: all of theirs, whatever the tab
             {
                 if (e.maker == makerOnly_) shown.push_back(it);
@@ -607,7 +697,7 @@ private:
             if ((view == 0 && (it.testedHere || it.builtBoth || it.fresh)) || (view == 1 && !it.testedHere && !it.builtBoth) || (view == 2 && it.installed) || (view == 3 && it.update))
                 shown.push_back(it);
         }
-        if (view == 2 && makerOnly_.empty())                 // installed folders that are not on the list
+        if (view == 2 && makerOnly_.empty() && search_.empty())                 // installed folders that are not on the list
             for (auto& kv : s.installed)
                 if (!matched.count(kv.first))
                 {
@@ -616,14 +706,14 @@ private:
                     it.action = s.current == kv.first ? aWorking : aRemove; it.badge = bInstalled;
                     shown.push_back(it);
                 }
-        if (view == 4 && makerOnly_.empty())
+        if (view == 4 && makerOnly_.empty() && search_.empty())
             for (const std::string& r : s.removed)
             {
                 Item it; it.folder = r; it.name = r.substr(r.find(" - VST - ") == std::string::npos ? 0 : r.find(" - VST - ") + 9);
                 it.maker = "In Removed Plugins"; it.meta = "RESTORE puts it back"; it.action = s.current == r ? aWorking : aRestore;
                 shown.push_back(it);
             }
-        if (view != 4 || !makerOnly_.empty())
+        if (view != 4 || !makerOnly_.empty() || !search_.empty())
             std::stable_sort(shown.begin(), shown.end(), [this](const Item& a, const Item& b) {
                 if (a.fresh != b.fresh) return a.fresh;                                              // NEW from followed makers first
                 if (a.fresh && b.fresh && a.date != b.date) return a.date > b.date;
@@ -666,7 +756,7 @@ private:
             }
             else
             {
-                std::string empty = (c == 0 && shown.empty()) ? (view == 3 ? "All your plugins are current" : s.plugins.empty() ? "Getting the plugin list..." : "Nothing here") : "";
+                std::string empty = (c == 0 && shown.empty()) ? !search_.empty() ? "No plugin names match" : (view == 3 ? "All your plugins are current" : s.plugins.empty() ? "Getting the plugin list..." : "Nothing here") : "";
                 for (CardField f : {cName, cMaker, cMeta, cAboutA, cAboutB, cStats, cVersion, cTested}) texts.emplace_back(card(c, f), f == cName ? empty : "");
                 thumbFrame(c, 0, frame);
                 frame(card(c, cBadge), bBlank, kBadgeFrames);
@@ -746,7 +836,9 @@ private:
         texts.emplace_back(kStorage, (s.online ? "" : "OFFLINE | ") + drive + free);
         texts.emplace_back(kUpdateCount, updates ? std::to_string(updates) : "");
         texts.emplace_back(kSort, std::string("Sort: ") + kSorts[sort_]);
-        texts.emplace_back(kType, makerOnly_.empty() ? std::string(kTypes[type_]) : ("By " + makerOnly_).substr(0, kMaxText));
+        texts.emplace_back(kSearchText, search_.empty() ? "Type a plugin name" : search_ + "_");
+        texts.emplace_back(kSearchCount, search_.empty() ? "" : std::to_string(shown.size()) + " found");
+        texts.emplace_back(kType, !search_.empty() ? ("Find: " + search_).substr(0, kMaxText) : makerOnly_.empty() ? std::string(kTypes[type_]) : ("By " + makerOnly_).substr(0, kMaxText));
         texts.emplace_back(kTheme, std::string("Theme: ") + kThemes[std::max(0, std::min(getInt(kThemePick), kNumThemes - 1))]);
         texts.emplace_back(kPage, "Page " + std::to_string(page_ + 1) + " / " + std::to_string(pageCount((int)shown.size())));
         std::string sum = shown.empty() ? "No plugins here" : std::to_string(off + 1) + "-" + std::to_string(std::min((int)shown.size(), off + kCards))
@@ -870,7 +962,9 @@ private:
     std::map<std::string, int> thumbIndex_;
     std::set<std::string> realPicture_;
     std::atomic<unsigned> pressed2_{0};                  // 1.5: MORE FROM tile taps
-    std::atomic<bool> scrollDirty_{false};               // 1.5: the page was scrolled
+    std::atomic<bool> scrollDirty_{false};
+    std::atomic<unsigned long long> pressed3_{0};        // 1.6: the magnifier (bit 40) and the keyboard keys (bits 0..39)
+    std::string search_;                                 // 1.6: what was typed ("" = no search)               // 1.5: the page was scrolled
     struct MoreTile { std::string id, name; int thumb = 0; };
     std::vector<MoreTile> more_;                         // 1.5: MORE FROM, cached by rebuild()
     std::string moreMaker_;

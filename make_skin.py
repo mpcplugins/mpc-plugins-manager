@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import sys
+import urllib.parse
 import urllib.request
 
 from PIL import Image, ImageDraw, ImageFont
@@ -26,6 +27,7 @@ THEMES_OUT = os.path.join(HERE, "Content", "Themes")
 W, H = 1280, 628
 ROWS = 3                                   # 3 big cards; roll a finger over them to scroll the list
 CARD_Y0, CARD_H, CARD_GAP = 124, 136, 4
+KEYS = "1234567890QWERTYUIOPASDFGHJKLZXCVBNM"   # 1.6: keyboard keys, must match kKeyChars in the C++ (then SPACE, DEL, CLEAR, DONE)
 THUMB_W, THUMB_H = 200, 100                # one screenshot frame (shown at 236 x 118)
 SHOT_X, SHOT_W, SHOT_H = 26, 236, 118
 CATALOG = "https://mpcplugins.github.io/catalog.json"
@@ -319,20 +321,22 @@ def build_theme(name, idx, out, prefix):
 
     # ---------------- the details page (tap a card's picture). The cards hide while it is open.
     det = idx["Detail Open"]
+    so = idx["Search Open"]
     list_parts = ("thumb", "name", "maker", "meta", "about", "badge", "version", "chip", "tested", "stats", "actimg", "act", "scroll")
     for k in kids:
         nm = k["componentData"]["name"]
         if nm.startswith(list_parts):
             b = k["bounds"]
             b["version"] = 2
-            b["additionalInvalidatingHandles"] = b.get("additionalInvalidatingHandles", []) + ["IndexedEnabling/0/2/Parameter %d" % det]
+            b["additionalInvalidatingHandles"] = b.get("additionalInvalidatingHandles", []) + ["IndexedEnabling/0/2/Parameter %d" % det,
+                                                                                               "IndexedEnabling/0/2/Parameter %d" % so]
     # see-through tap areas over each card's picture open the page (on top of the scroll strip)
     Image.new("RGBA", (SHOT_W, SHOT_H), clear).save(os.path.join(out, prefix + "hitshot.png"))
     for r in range(ROWS):
         y = CARD_Y0 + r * (CARD_H + CARD_GAP)
         kids.append(button("open%d" % (r + 1), prefix + "hitshot.png", prefix + "hitshot.png", idx["Open %d" % (r + 1)], SHOT_X, y + 9, SHOT_W, SHOT_H))
         kids[-1]["bounds"]["version"] = 2
-        kids[-1]["bounds"]["additionalInvalidatingHandles"] = ["IndexedEnabling/0/2/Parameter %d" % det]
+        kids[-1]["bounds"]["additionalInvalidatingHandles"] = ["IndexedEnabling/0/2/Parameter %d" % det, "IndexedEnabling/0/2/Parameter %d" % so]
     # the page's own background, with its headings drawn in
     top, bottom = CARD_Y0, CARD_Y0 + ROWS * (CARD_H + CARD_GAP) - CARD_GAP
     page = Image.new("RGBA", (1248, bottom - top), clear)
@@ -433,12 +437,71 @@ def build_theme(name, idx, out, prefix):
             b["version"] = 2
             b["additionalInvalidatingHandles"] = hs + only
     kids += dk
+    kids += search_parts(c, idx, out, prefix, name)
     # needs line(s) go under the description, in the warning colour
     for i in range(2):
         kids.append(label("dneeds%d" % i, D("D Needs %d" % (i + 1)), X0 + 1060 - 0, Y0 + 360 + i * 22, 180, 22, c["warn"], 13, True))
         kids[-1]["bounds"]["version"] = 2
         kids[-1]["bounds"]["additionalInvalidatingHandles"] = list(only) + ["IndexedEnabling/0/2/Parameter %d" % D("Detail More")]
     return kids
+
+
+def magnifier(w, h, c):
+    """The search button: a rounded pill with a drawn magnifying glass."""
+    img = pill(w, h, rgb(c["card"]), rgb(c["line"]), None, None, radius=10)
+    d = ImageDraw.Draw(img)
+    cx, cy, r = w // 2 - 3, h // 2 - 3, 9
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=rgb(c["text"]), width=3)
+    d.line((cx + 6, cy + 6, cx + 13, cy + 13), fill=rgb(c["text"]), width=4)
+    return img
+
+
+def search_parts(c, idx, out, prefix, name):
+    """1.6: the magnifier in the top bar, and the keyboard that covers the cards while "Search Open" is on."""
+    clear = (0, 0, 0, 0)
+    acc = c["accent"] if name != "High Contrast" else c["text"]
+    magnifier(44, 40, c).save(os.path.join(out, prefix + "search.png"))
+    parts = [button("search btn", prefix + "search.png", prefix + "search.png", idx["Search Tap"], 872, 71, 44, 40)]
+    X0, Y0, PW, PH = 16, CARD_Y0, 1248, ROWS * (CARD_H + CARD_GAP) - CARD_GAP
+    KW, KH, KG, RY = 116, 72, 8, (74, 156, 238, 320)
+    keys = {}                                      # key number -> (x, y, w, h, label), relative to the panel
+    for i, ch in enumerate(KEYS):
+        row = 0 if i < 10 else 1 if i < 20 else 2 if i < 29 else 3
+        col = i - (0, 10, 20, 29)[row]
+        keys[i] = (8 + col * (KW + KG), RY[row], KW, KH, ch)
+    keys[36] = (8 + 7 * (KW + KG), RY[3], 2 * KW + KG, KH, "SPACE")
+    keys[37] = (8 + 9 * (KW + KG), RY[2], KW, KH, "\u2190 DEL")
+    keys[38] = (8 + 9 * (KW + KG), RY[3], KW, KH, "CLEAR")
+    keys[39] = (920, 8, 320, 56, "DONE")
+    panel = Image.new("RGBA", (PW, PH), clear)
+    d = ImageDraw.Draw(panel)
+    d.rounded_rectangle((0, 0, PW - 1, PH - 1), radius=14, fill=rgb(c["card"]), outline=rgb(c["line"]), width=2)
+    d.rounded_rectangle((8, 8, 900, 64), radius=10, fill=rgb(c["panel"]), outline=rgb(acc), width=2)
+    for k, (x, y, w, h, t) in keys.items():
+        if k == 39:
+            d.rounded_rectangle((x, y, x + w - 1, y + h - 1), radius=10, fill=rgb(c["accent"]))
+            text_center(d, (x, y, x + w, y + h), "\u2713 " + t, rgb(c["accent_text"]), 22, True)
+        else:
+            d.rounded_rectangle((x, y, x + w - 1, y + h - 1), radius=10, fill=rgb(c["panel"]), outline=rgb(c["line"]), width=2)
+            text_center(d, (x, y, x + w, y + h), t, rgb(c["muted"] if k >= 36 else c["text"]), 18 if k >= 36 else 28, True)
+    panel.save(os.path.join(out, prefix + "keyboard.png"))
+    flash = {}
+    for (x, y, w, h, t) in keys.values():          # a key lights up while pressed
+        if (w, h) not in flash:
+            f = prefix + "keyon%dx%d.png" % (w, h)
+            pill(w, h, rgb(c["accent"], 150), None, None, None, radius=10).save(os.path.join(out, f))
+            Image.new("RGBA", (w, h), clear).save(os.path.join(out, prefix + "keyoff%dx%d.png" % (w, h)))
+            flash[(w, h)] = f
+    parts.append(image("kb bg", prefix + "keyboard.png", X0, Y0, PW, PH))
+    parts.append(label("kb text", idx["Search Text"], X0 + 24, Y0 + 8, 660, 56, c["text"], 30, True))
+    parts.append(label("kb count", idx["Search Count"], X0 + 690, Y0 + 8, 200, 56, acc, 20, True, "right verticallyCentred"))
+    for k, (x, y, w, h, t) in sorted(keys.items()):
+        parts.append(button("key%d" % k, flash[(w, h)], prefix + "keyoff%dx%d.png" % (w, h), idx["Key %d" % k], X0 + x, Y0 + y, w, h))
+    for p in parts[1:]:                            # the keyboard shows only while it is open
+        b = p["bounds"]
+        b["version"] = 2
+        b["additionalInvalidatingHandles"] = b.get("additionalInvalidatingHandles", []) + ["IndexedEnabling/1/2/Parameter %d" % idx["Search Open"]]
+    return parts
 
 
 def qlinks(idx):
@@ -516,7 +579,7 @@ def make_thumbs(want):
                 continue
             try:
                 if not os.path.exists(path):
-                    req = urllib.request.Request(url, headers={"User-Agent": "MPCPluginsManager-build"})
+                    req = urllib.request.Request(urllib.parse.quote(url, safe=":/?&=%#~+"), headers={"User-Agent": "MPCPluginsManager-build"})
                     data = urllib.request.urlopen(req, timeout=30).read()
                     im = Image.open(io.BytesIO(data)).convert("RGB")
                     im.thumbnail((THUMB_W * 2, THUMB_H * 2))
