@@ -1,6 +1,13 @@
 [
   {
     "id": "mpc-plugins-manager",
+    "version": "1.6.1",
+    "device": "MPC Live III (Gen2)",
+    "firmware": "3.11.0.12",
+    "date": "2026-12-19"
+  },
+  {
+    "id": "mpc-plugins-manager",
     "version": "1.6.0",
     "device": "MPC Live III (Gen2)",
     "firmware": "3.10.1.12",
