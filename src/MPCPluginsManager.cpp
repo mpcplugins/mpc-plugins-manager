@@ -230,7 +230,7 @@ private:
         for (char& ch : id) ch = (char)std::tolower((unsigned char)ch);
         addParam(mpc::floatParam(id.c_str(), name, 0.0f, 1.0f, 0.0f, "", 0));
     }
-    static bool isAction(int i) { return i >= kCardBase && (i - kCardBase) % kPerCard == cAction; }
+    static bool isAction(int i) { return i >= kCardBase && i < kThemePick && (i - kCardBase) % kPerCard == cAction; }   // cards only: without the end, it also caught 4, I and C on the keyboard
     // one press flag per button: the footer/header buttons by their number, card buttons as 40 + card
     static unsigned long long bit(int i)
     {

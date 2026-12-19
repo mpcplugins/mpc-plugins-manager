@@ -1,3 +1,6 @@
+- **Fixed: the 4, I and C keys on the search keyboard.** They stayed lit and typed nothing. Every key works now.
+- Fixed by the same change: the second picture under MORE FROM did not open, and two lines were missing on a plugin's
+  page (the first line of its description and the third line of its history).
 - **Search finds makers too.** On the MPC, type a maker's name ("DISK KING") to see everything they made. Plugins whose
   own name matches come first.
 - **The phone page searches every plugin.** A search from the Tested or Untested tab now looks in both lists, and each
