@@ -112,6 +112,7 @@ function newer(a,b){a=String(a||'').replace(/^v/i,'').split(/[-+]/)[0].split('.'
 function installedVersion(p){if(!state)return null;var f=p.folders?p.folders.split('|'):[];for(var i=0;i<f.length;i++){if(f[i]&&state.installed.hasOwnProperty(f[i]))return {folder:f[i],version:state.installed[f[i]]};}return null;}
 function act(op,arg,confirmText){if(confirmText&&!confirm(confirmText))return;
  api('/api/do?op='+op+'&arg='+encodeURIComponent(arg),true).then(function(j){if(j.answer!=='OK')alert(j.answer);poll(false);}).catch(function(e){alert(e.error||'Could not reach the MPC');});}
+function squash(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');}   // "SP 1200", "sp1200" and "SP-1200" are the same
 function card(p){
  var c=el('div','card');var iv=installedVersion(p);
  if(fresh(p))c.appendChild(el('span','strip t-new','\u2605 NEW from '+p.maker));
@@ -137,7 +138,8 @@ function card(p){
  c.appendChild(a);return c;}
 function render(){
  if(!state)return;var box=$('list');var q=$('q').value.toLowerCase().trim(),k=$('kind').value;var out=[];
- $('warn').style.display=tab==='untested'?'block':'none';
+ var words=q.split(' ').map(squash).filter(Boolean),all=words.length>0&&(tab==='tested'||tab==='untested');   // 1.6.1: a search looks in both lists
+ $('warn').style.display=tab==='untested'||all?'block':'none';
  var sortBy=$('sort').value;
  plugins.sort(function(a,b){var fa=fresh(a),fb=fresh(b);if(fa!==fb)return fa?-1:1;return sortBy==='az'?a.name.localeCompare(b.name):sortBy==='new'?String(b.date||'').localeCompare(String(a.date||'')):(b.dl-a.dl);});
  if(tab==='removed'){
@@ -147,10 +149,10 @@ function render(){
   plugins.forEach(function(p){
    if(makerOnly){if(p.maker===makerOnly)out.push(card(p));return;}   // a maker's page: all of theirs, whatever the tab
    var iv=installedVersion(p),tested=testedHere(p);
-   var both=builtBoth(p),nw=fresh(p); if(tab==='tested'&&!tested&&!both&&!nw)return; if(tab==='untested'&&(tested||both))return; if(tab==='installed'&&!iv)return;
+   var both=builtBoth(p),nw=fresh(p); if(tab==='tested'&&!all&&!tested&&!both&&!nw)return; if(tab==='untested'&&!all&&(tested||both))return; if(tab==='installed'&&!iv)return;
    if(tab==='updates'&&!(iv&&p.can&&newer(iv.version,p.version)))return;
    if(k==='followed'){if(!follows(p))return;}else if(k&&p.kind!==k)return; var so=$('style').value; if(so&&p.style!==so)return;
-   if(q&&(p.name+' '+p.maker+' '+(p.about||'')).toLowerCase().indexOf(q)<0)return;
+   var hay=squash(p.name)+'|'+squash(p.maker)+'|'+squash(p.about); if(!words.every(function(w){return hay.indexOf(w)>=0;}))return;
    out.push(card(p));});
  }
  $('makerbar').style.display=makerOnly?'flex':'none';$('makername').textContent=makerOnly?'Everything by '+makerOnly+' ('+out.length+')':'';

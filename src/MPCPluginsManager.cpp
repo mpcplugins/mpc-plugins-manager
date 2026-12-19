@@ -109,6 +109,7 @@ struct Item
     std::string id, folder, name, maker, makerName, meta, version, latest, tested, about, stats, notes, history, needs;
     int action = aBlank, badge = bBlank, chip = chNone, thumb = 0;
     bool testedHere = false, builtBoth = false, installed = false, update = false, canInstall = false, fresh = false;
+    bool nameHit = false;                        // 1.6.1: the search words are in the name (not only in the maker's name)
     long long downloads = 0;
     int featured = 0;
     std::string date;
@@ -215,7 +216,7 @@ private:
         info.name         = "MPC Plugins Manager";
         info.vendor       = "The Disk King";
         info.uniqueId     = MPC_FOURCC('T', 'D', 'K', 'M');   // must match plugin.json "uid": "TDKM"
-        info.version      = 1600;
+        info.version      = 1610;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -523,9 +524,10 @@ private:
         return o;
     }
     // Every typed word is somewhere in the name: "sp 1200" and "SP1200" both find "KING SP-1200".
-    bool searchMatch(const std::string& name) const
+    // 1.6.1: or in the maker's name: "DISK KING" finds everything by The Disk King, "KING REVERB" mixes both.
+    bool searchMatch(const std::string& name, const std::string& maker = "") const
     {
-        std::string n = squash(name);
+        std::string n = squash(name) + "|" + squash(maker);   // the bar keeps a word from matching across the two
         size_t s0 = 0;
         while (s0 <= search_.size())
         {
@@ -682,9 +684,11 @@ private:
             bool typeOk = type_ == 0 || (type_ == 1 && e.kind == "instrument") || (type_ == 2 && e.kind == "effect") || (type_ == 3 && e.kind == "addin")
                        || (type_ == 4 && follow_.count(e.maker));
             all.push_back(it);
-            if (!search_.empty())                        // 1.6: a search: every plugin whose name matches, whatever the tab
+            if (!search_.empty())                        // 1.6: a search: every plugin whose name or maker matches, whatever the tab
             {
-                if (searchMatch(e.name)) shown.push_back(it);
+                if (!searchMatch(e.name, e.maker)) continue;
+                it.nameHit = searchMatch(e.name);
+                shown.push_back(it);
                 continue;
             }
             if (!makerOnly_.empty())                     // a maker's page: all of theirs, whatever the tab
@@ -715,6 +719,7 @@ private:
             }
         if (view != 4 || !makerOnly_.empty() || !search_.empty())
             std::stable_sort(shown.begin(), shown.end(), [this](const Item& a, const Item& b) {
+                if (a.nameHit != b.nameHit) return a.nameHit;                                        // a search: plugin names before maker names
                 if (a.fresh != b.fresh) return a.fresh;                                              // NEW from followed makers first
                 if (a.fresh && b.fresh && a.date != b.date) return a.date > b.date;
                 int fa = a.featured ? a.featured : 1 << 30, fb = b.featured ? b.featured : 1 << 30;   // Featured first
@@ -756,7 +761,7 @@ private:
             }
             else
             {
-                std::string empty = (c == 0 && shown.empty()) ? !search_.empty() ? "No plugin names match" : (view == 3 ? "All your plugins are current" : s.plugins.empty() ? "Getting the plugin list..." : "Nothing here") : "";
+                std::string empty = (c == 0 && shown.empty()) ? !search_.empty() ? "No plugins match" : (view == 3 ? "All your plugins are current" : s.plugins.empty() ? "Getting the plugin list..." : "Nothing here") : "";
                 for (CardField f : {cName, cMaker, cMeta, cAboutA, cAboutB, cStats, cVersion, cTested}) texts.emplace_back(card(c, f), f == cName ? empty : "");
                 thumbFrame(c, 0, frame);
                 frame(card(c, cBadge), bBlank, kBadgeFrames);
@@ -836,7 +841,7 @@ private:
         texts.emplace_back(kStorage, (s.online ? "" : "OFFLINE | ") + drive + free);
         texts.emplace_back(kUpdateCount, updates ? std::to_string(updates) : "");
         texts.emplace_back(kSort, std::string("Sort: ") + kSorts[sort_]);
-        texts.emplace_back(kSearchText, search_.empty() ? "Type a plugin name" : search_ + "_");
+        texts.emplace_back(kSearchText, search_.empty() ? "Type a plugin or maker" : search_ + "_");
         texts.emplace_back(kSearchCount, search_.empty() ? "" : std::to_string(shown.size()) + " found");
         texts.emplace_back(kType, !search_.empty() ? ("Find: " + search_).substr(0, kMaxText) : makerOnly_.empty() ? std::string(kTypes[type_]) : ("By " + makerOnly_).substr(0, kMaxText));
         texts.emplace_back(kTheme, std::string("Theme: ") + kThemes[std::max(0, std::min(getInt(kThemePick), kNumThemes - 1))]);

@@ -2,6 +2,13 @@
 
 All notable changes to MPC Plugins Manager by The Disk King.
 
+## 1.6.1 (2026-12-19)
+
+- **Search finds makers too.** On the MPC, type a maker's name ("DISK KING") to see everything they made. Plugins whose
+  own name matches come first.
+- **The phone page searches every plugin.** A search from the Tested or Untested tab now looks in both lists, and each
+  result still shows whether it is tested. Spaces and dashes don't matter there either: "sp1200" finds "KING SP-1200".
+
 ## 1.6.0 (2026-12-13)
 
 - **Search plugins by name, right on the MPC.** Tap the magnifying glass at the top (next to SORT). A keyboard
