@@ -28,6 +28,8 @@ W, H = 1280, 628
 ROWS = 3                                   # 3 big cards; roll a finger over them to scroll the list
 CARD_Y0, CARD_H, CARD_GAP = 124, 136, 4
 KEYS = "1234567890QWERTYUIOPASDFGHJKLZXCVBNM"   # 1.6: keyboard keys, must match kKeyChars in the C++ (then SPACE, DEL, CLEAR, DONE)
+CHAT_KEYS = "1234567890QWERTYUIOPASDFGHJKLZXCVBNM?!',.-"   # 1.7: must match kChatChars in the C++
+CHAT_QUICK = ["YO!", "NICE BEAT!", "WHAT PLUGIN IS THAT?"]   # must match kChatQuick
 THUMB_W, THUMB_H = 200, 100                # one screenshot frame (shown at 236 x 118)
 SHOT_X, SHOT_W, SHOT_H = 26, 236, 118
 CATALOG = "https://mpcplugins.github.io/catalog.json"
@@ -225,8 +227,9 @@ def build_theme(name, idx, out, prefix):
     pill(170, 40, rgb(c["card"]), rgb(c["line"]), None, None, radius=10).save(os.path.join(out, prefix + "pill170.png"))
     pill(48, 48, rgb(c["card"]), rgb(c["line"]), "<", rgb(c["text"]), 22, radius=10).save(os.path.join(out, prefix + "prev.png"))
     pill(48, 48, rgb(c["card"]), rgb(c["line"]), ">", rgb(c["text"]), 22, radius=10).save(os.path.join(out, prefix + "next.png"))
-    pill(190, 48, clear, rgb(c["warn"]), "UPDATE ALL", rgb(c["warn"]), 17, radius=10, black=True).save(os.path.join(out, prefix + "updall.png"))
-    pill(150, 48, clear, rgb(c["line"]), "GET LIST", rgb(c["text"]), 15, radius=10).save(os.path.join(out, prefix + "refresh.png"))
+    pill(150, 48, clear, rgb(c["warn"]), "UPDATE ALL", rgb(c["warn"]), 17, radius=10, black=True).save(os.path.join(out, prefix + "updall.png"))
+    pill(88, 48, rgb(c["accent"]), None, "CHAT", rgb(c["accent_text"]), 17, radius=10, black=True).save(os.path.join(out, prefix + "chat.png"))
+    pill(100, 48, clear, rgb(c["line"]), "GET LIST", rgb(c["text"]), 15, radius=10).save(os.path.join(out, prefix + "refresh.png"))
     pill(244, 48, clear, rgb(c["line"]), None, None, radius=10).save(os.path.join(out, prefix + "themebtn.png"))
     Image.new("RGBA", (244, 48), clear).save(os.path.join(out, prefix + "hittheme.png"))
     Image.new("RGBA", (180, 52), clear).save(os.path.join(out, prefix + "hit180.png"))   # see-through tap areas over live pictures
@@ -312,8 +315,9 @@ def build_theme(name, idx, out, prefix):
     kids.append(label("summary", idx["Summary"], 292, 556, 364, 34, c["text"], 16, True))
     kids.append(label("phone", idx["Phone"], 292, 586, 250, 30, c["muted"], 13, False))
     kids.append(label("pin", idx["PIN"], 548, 586, 108, 30, c["text"], 14, True))
-    kids.append(button("refresh", prefix + "refresh.png", prefix + "refresh.png", idx["Get List"], 664, 564, 150, 48))
-    kids.append(button("update all", prefix + "updall.png", prefix + "updall.png", idx["Update All"], 822, 564, 190, 48))
+    kids.append(button("refresh", prefix + "refresh.png", prefix + "refresh.png", idx["Get List"], 664, 564, 100, 48))
+    kids.append(button("update all", prefix + "updall.png", prefix + "updall.png", idx["Update All"], 770, 564, 150, 48))
+    kids.append(button("chat btn", prefix + "chat.png", prefix + "chat.png", idx["Chat Tap"], 926, 564, 88, 48))
     kids.append(image("theme pill", prefix + "themebtn.png", 1020, 564, 244, 48))
     kids.append(label("theme", idx["Theme"], 1020, 564, 244, 48, c["text"], 15, True, "horizontallyCentred verticallyCentred"))
     kids.append(button("theme btn", prefix + "hittheme.png", prefix + "hittheme.png", idx["Theme Tap"], 1020, 564, 244, 48))
@@ -329,14 +333,16 @@ def build_theme(name, idx, out, prefix):
             b = k["bounds"]
             b["version"] = 2
             b["additionalInvalidatingHandles"] = b.get("additionalInvalidatingHandles", []) + ["IndexedEnabling/0/2/Parameter %d" % det,
-                                                                                               "IndexedEnabling/0/2/Parameter %d" % so]
+                                                                                               "IndexedEnabling/0/2/Parameter %d" % so,
+                                                                                               "IndexedEnabling/0/2/Parameter %d" % idx["Chat Open"]]
     # see-through tap areas over each card's picture open the page (on top of the scroll strip)
     Image.new("RGBA", (SHOT_W, SHOT_H), clear).save(os.path.join(out, prefix + "hitshot.png"))
     for r in range(ROWS):
         y = CARD_Y0 + r * (CARD_H + CARD_GAP)
         kids.append(button("open%d" % (r + 1), prefix + "hitshot.png", prefix + "hitshot.png", idx["Open %d" % (r + 1)], SHOT_X, y + 9, SHOT_W, SHOT_H))
         kids[-1]["bounds"]["version"] = 2
-        kids[-1]["bounds"]["additionalInvalidatingHandles"] = ["IndexedEnabling/0/2/Parameter %d" % det, "IndexedEnabling/0/2/Parameter %d" % so]
+        kids[-1]["bounds"]["additionalInvalidatingHandles"] = ["IndexedEnabling/0/2/Parameter %d" % det, "IndexedEnabling/0/2/Parameter %d" % so,
+                                                               "IndexedEnabling/0/2/Parameter %d" % idx["Chat Open"]]
     # the page's own background, with its headings drawn in
     top, bottom = CARD_Y0, CARD_Y0 + ROWS * (CARD_H + CARD_GAP) - CARD_GAP
     page = Image.new("RGBA", (1248, bottom - top), clear)
@@ -438,6 +444,7 @@ def build_theme(name, idx, out, prefix):
             b["additionalInvalidatingHandles"] = hs + only
     kids += dk
     kids += search_parts(c, idx, out, prefix, name)
+    kids += chat_parts(c, idx, out, prefix, name)
     # needs line(s) go under the description, in the warning colour
     for i in range(2):
         kids.append(label("dneeds%d" % i, D("D Needs %d" % (i + 1)), X0 + 1060 - 0, Y0 + 360 + i * 22, 180, 22, c["warn"], 13, True))
@@ -501,6 +508,71 @@ def search_parts(c, idx, out, prefix, name):
         b = p["bounds"]
         b["version"] = 2
         b["additionalInvalidatingHandles"] = b.get("additionalInvalidatingHandles", []) + ["IndexedEnabling/1/2/Parameter %d" % idx["Search Open"]]
+    return parts
+
+
+def chat_parts(c, idx, out, prefix, name):
+    """1.7: the chatroom, over the cards while "Chat Open" is on. Messages on the left, keyboard on the right."""
+    clear = (0, 0, 0, 0)
+    acc = c["accent"] if name != "High Contrast" else c["text"]
+    X0, Y0, PW, PH = 16, CARD_Y0, 1248, ROWS * (CARD_H + CARD_GAP) - CARD_GAP
+    R, KW, KH, KG = 614, 57, 50, 6                 # the keyboard's left edge, and its keys
+    keys = {}                                      # chat key number -> (x, y, w, h, text drawn in)
+    for i, ch in enumerate(CHAT_KEYS[:39]):        # 10 digits, 10, 9 letters, then 7 letters + ? ! '
+        row = 0 if i < 10 else 1 if i < 20 else 2 if i < 29 else 3
+        keys[i] = (R + (i - (0, 10, 20, 29)[row]) * (KW + KG), 106 + row * (KH + KG), KW, KH, ch)
+    for i in range(3):
+        keys[39 + i] = (R + i * (KW + KG), 330, KW, 36, CHAT_KEYS[39 + i])
+    n = len(CHAT_KEYS)
+    keys[n] = (R + 3 * (KW + KG), 330, 5 * KW + 4 * KG, 36, "SPACE")
+    keys[n + 1] = (R + 9 * (KW + KG), 218, KW, KH, "DEL")
+    keys[n + 2] = (R + 8 * (KW + KG), 330, 2 * KW + KG, 36, "CLEAR")
+    keys[n + 3] = (R + 510, 8, 114, 46, None)                                   # SEND / JOIN (live text)
+    for i, (x, w) in enumerate(((0, 100), (106, 184), (296, 328))):
+        keys[n + 4 + i] = (R + x, 62, w, 36, CHAT_QUICK[i])
+    for i, t in enumerate((None, None, None)):                                  # WHO, HIDE, MUTE (live texts)
+        keys[n + 7 + i] = (R + i * 211, 374, 202, 36, t)
+    keys[n + 10] = (462, 7, 130, 31, "LEAVE CHAT")                              # up top, next to LOUNGE (Jason 12-27)
+    panel = Image.new("RGBA", (PW, PH), clear)
+    d = ImageDraw.Draw(panel)
+    d.rounded_rectangle((0, 0, PW - 1, PH - 1), radius=14, fill=rgb(c["card"]), outline=rgb(c["line"]), width=2)
+    d.line((602, 10, 602, PH - 10), fill=rgb(c["line"]), width=2)
+    d.line((12, 42, 592, 42), fill=rgb(c["line"]), width=2)
+    d.rounded_rectangle((R, 8, R + 502, 54), radius=10, fill=rgb(c["panel"]), outline=rgb(acc), width=2)
+    for k, (x, y, w, h, t) in keys.items():
+        send = k == n + 3
+        d.rounded_rectangle((x, y, x + w - 1, y + h - 1), radius=9, fill=rgb(c["accent"] if send else c["panel"]), outline=None if send else rgb(c["line"]), width=2)
+        if t:
+            text_center(d, (x, y, x + w, y + h), t, rgb(acc if t == "LEAVE CHAT" else c["text"]), 24 if len(t) == 1 else 15, True)
+    panel.save(os.path.join(out, prefix + "chat_bg.png"))
+    parts = [image("chat bg", prefix + "chat_bg.png", X0, Y0, PW, PH),
+             label("chat head", idx["Chat Head"], X0 + 14, Y0 + 6, 180, 34, acc, 20),
+             label("chat note", idx["Chat Note"], X0 + 196, Y0 + 6, 256, 34, c["muted"], 16, True, "right verticallyCentred"),
+             label("chat input", idx["Chat Input"], X0 + R + 14, Y0 + 8, 480, 46, c["text"], 22)]
+    for i in range(12):
+        y = Y0 + 47 + i * 30
+        parts.append(label("chat who%d" % i, idx["Chat Who %d" % (i + 1)], X0 + 14, y, 156, 30, acc, 18))
+        parts.append(label("chat line%d" % i, idx["Chat Line %d" % (i + 1)], X0 + 174, y, 418, 30, c["text"], 20))
+    mid = "horizontallyCentred verticallyCentred"
+    for k, param, col, size in ((n + 3, "Chat Send", c["accent_text"], 20), (n + 7, "Chat Who Look", c["text"], 15),
+                                (n + 8, "Chat Hide", c["text"], 15), (n + 9, "Chat Mute", c["text"], 15)):
+        x, y, w, h, t = keys[k]
+        parts.append(label("chat txt%d" % k, idx[param], X0 + x, Y0 + y, w, h, col, size, True, mid))
+    done = set()
+    def tap(nm, param, x, y, w, h):
+        on, off = "%scon%dx%d.png" % (prefix, w, h), "coff%dx%d.png" % (w, h)
+        if (w, h) not in done:
+            pill(w, h, rgb(c["accent"], 110), None, None, None, radius=9).save(os.path.join(out, on))
+            Image.new("RGBA", (w, h), clear).save(os.path.join(out, off))
+            done.add((w, h))
+        parts.append(button(nm, on, off, idx[param], X0 + x, Y0 + y, w, h))
+    for i in range(12):
+        tap("chat row%d" % i, "Chat Row %d" % (i + 1), 8, 47 + i * 30, 588, 30)
+    for k, (x, y, w, h, t) in sorted(keys.items()):
+        tap("chat key%d" % k, "Chat Key %d" % k, x, y, w, h)
+    for p in parts:
+        p["bounds"]["version"] = 2
+        p["bounds"]["additionalInvalidatingHandles"] = ["IndexedEnabling/1/2/Parameter %d" % idx["Chat Open"]]
     return parts
 
 

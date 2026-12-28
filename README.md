@@ -22,6 +22,7 @@ Install, update, remove and restore free plugins **right on your Akai MPC's scre
 - **Checked downloads.** Every file comes straight from its maker's GitHub over HTTPS and must match its SHA-256 checksum before anything is copied.
 - **Works with more plugins.** Releases made before MPC OS 3.10.1 that lack a `plugin.json` are installed too: the manager writes the `plugin.json` from the release's own details.
 - **10 color themes that change live.** Disk King (default), Light, Dark, Midnight, MPC Red, Studio Green, Ocean, Purple Haze, Sunset, High Contrast. Tap THEME and the screen switches at once.
+- **Live chat, MPC to MPC (new in 1.7).** Tap **CHAT**, agree, name your MPC and talk to other MPC owners over the internet. Off until you turn it on, and no account needed. It is a public room, and messages are deleted after about 24 hours.
 - **Optional phone page.** Browse from a phone or computer on the same Wi-Fi, protected by a 4-digit PIN shown on the MPC.
 - **Only touches what it should.** It writes inside `VST2 Plugins`, its own `MPC Plugins Manager` folder, and its own screen files. No system changes.
 

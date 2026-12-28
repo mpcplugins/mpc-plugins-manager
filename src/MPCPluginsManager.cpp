@@ -22,6 +22,7 @@
 #include "mpc_plugin.h"
 #include "core/manager.h"
 #include "core/web.h"
+#include "core/chat.h"
 
 #include <algorithm>
 #include <atomic>
@@ -88,7 +89,27 @@ constexpr int kKey0 = kSearchCount + 1;          // the keys, in kKeyChars order
 const char* const kKeyChars = "1234567890QWERTYUIOPASDFGHJKLZXCVBNM";   // must match KEYS in make_skin.py
 constexpr int kNumChars = 36, kKeySpace = 36, kKeyDel = 37, kKeyClear = 38, kKeyDone = 39, kNumKeys = 40;
 constexpr size_t kMaxSearch = 20;
-constexpr int kNumParams = kKey0 + kNumKeys;
+// added in 1.7: the chatroom (covers the cards while "Chat Open" is on)
+constexpr int kChatTap = kKey0 + kNumKeys;       // the CHAT button
+constexpr int kChatOpen = kChatTap + 1;          // 1 = the chatroom is showing
+constexpr int kChatRows = 12;
+constexpr int kChatWho = kChatOpen + 1;          // text per row: the nickname
+constexpr int kChatLine = kChatWho + kChatRows;  // text per row: what they said
+constexpr int kChatHead = kChatLine + kChatRows; // text: "LOUNGE | 4 online"
+constexpr int kChatNote = kChatHead + 1;         // text: the last thing that happened
+constexpr int kChatInput = kChatNote + 1;        // text: what is being typed
+constexpr int kChatSend = kChatInput + 1;        // text on the big button: JOIN or SEND
+constexpr int kChatHide = kChatSend + 1;         // text: "Hide me: ON" / "Hide me: OFF"
+constexpr int kChatMute = kChatHide + 1;         // text: MUTE / UNMUTE
+constexpr int kChatWhoLook = kChatMute + 1;      // text: WHO'S HERE / MESSAGES
+constexpr int kCKey0 = kChatWhoLook + 1;         // the chat keys: kChatChars, then the ones below
+const char* const kChatChars = "1234567890QWERTYUIOPASDFGHJKLZXCVBNM?!',.-";   // must match CHAT_KEYS in make_skin.py
+constexpr int kChatNumChars = 42;
+enum ChatKey { ckSpace = kChatNumChars, ckDel, ckClear, ckSend, ckQuick1, ckQuick2, ckQuick3, ckWho, ckHide, ckMute, ckClose, kChatKeys };
+const char* const kChatQuick[] = {"YO!", "NICE BEAT!", "WHAT PLUGIN IS THAT?"};   // must match CHAT_QUICK in make_skin.py
+constexpr int kCRow0 = kCKey0 + kChatKeys;       // tap a row to pick that person
+constexpr size_t kMaxChat = 90, kMaxNick = 12;
+constexpr int kNumParams = kCRow0 + kChatRows;
 // must match THEME_ORDER in make_skin.py
 const char* const kThemes[] = {"Disk King", "Light", "Dark", "Midnight", "MPC Red", "Studio Green", "Ocean", "Purple Haze", "Sunset", "High Contrast"};
 constexpr int kNumThemes = 10;
@@ -164,6 +185,13 @@ public:
         addText("Search Text");
         addText("Search Count");
         for (int k = 0; k < kNumKeys; ++k) { std::string id = "key" + std::to_string(k), n = "Key " + std::to_string(k); addParam(mpc::boolParam(id.c_str(), n.c_str(), false)); }
+        addParam(mpc::boolParam("chattap", "Chat Tap", false));
+        addParam(mpc::boolParam("chatopen", "Chat Open", false));
+        for (const char* f : {"Chat Who", "Chat Line"})
+            for (int i = 1; i <= kChatRows; ++i) addText((std::string(f) + " " + std::to_string(i)).c_str());
+        for (const char* t : {"Chat Head", "Chat Note", "Chat Input", "Chat Send", "Chat Hide", "Chat Mute", "Chat Who Look"}) addText(t);
+        for (int k = 0; k < kChatKeys; ++k) { std::string id = "ckey" + std::to_string(k), n = "Chat Key " + std::to_string(k); addParam(mpc::boolParam(id.c_str(), n.c_str(), false)); }
+        for (int i = 1; i <= kChatRows; ++i) { std::string id = "crow" + std::to_string(i), n = "Chat Row " + std::to_string(i); addParam(mpc::boolParam(id.c_str(), n.c_str(), false)); }
         text_.assign(kNumParams, std::string());
         text_[kStatus] = "Starting...";
         text_[card(0, cName)] = "MPC Plugins Manager";
@@ -193,6 +221,9 @@ public:
         if (index >= kMOpen && index < kMOpen + kMoreTiles) { if (on) pressed2_.fetch_or(1u << (index - kMOpen)); return; }
         if (index == kSearchTap || (index >= kKey0 && index < kKey0 + kNumKeys))
         { if (on) pressed3_.fetch_or(index == kSearchTap ? 1ull << kNumKeys : 1ull << (index - kKey0)); return; }
+        if (index == kChatTap || (index >= kCKey0 && index < kCKey0 + kChatKeys))
+        { if (on) chatKeys_.fetch_or(index == kChatTap ? 1ull << kChatKeys : 1ull << (index - kCKey0)); return; }
+        if (index >= kCRow0 && index < kCRow0 + kChatRows) { if (on) chatRowTaps_.fetch_or(1u << (index - kCRow0)); return; }
         if (index == kDScroll) { scrollDirty_ = true; return; }   // the page scroll: a light update only (see watch())
         if (index == kShow || index == kScroll || index == kThemePick) dirty_ = true;
     }
@@ -202,7 +233,7 @@ public:
         if (index == kShow) { static const char* v[] = {"Tested", "Untested", "Installed", "Updates", "Removed"}; int i = (int)plainValue; out = v[i < 0 ? 0 : i > 4 ? 4 : i]; return true; }
         if (index == kThemePick) { int i = (int)plainValue; out = kThemes[i < 0 ? 0 : i >= kNumThemes ? kNumThemes - 1 : i]; return true; }
         bool moreText = index == kMoreTitle || index == kMoreHint || (index >= kMTile && index < kMOpen && (index - kMTile) % 3 == 2)
-                     || index == kSearchText || index == kSearchCount;
+                     || index == kSearchText || index == kSearchCount || (index >= kChatWho && index < kCKey0);
         if (!moreText && (index < kStatus || isAction(index) || (index >= kThemePick && index < kDText) || index >= kFavTap)) return false;
         std::lock_guard<std::mutex> g(textMu_);
         out = text_[(size_t)index];
@@ -216,7 +247,7 @@ private:
         info.name         = "MPC Plugins Manager";
         info.vendor       = "The Disk King";
         info.uniqueId     = MPC_FOURCC('T', 'D', 'K', 'M');   // must match plugin.json "uid": "TDKM"
-        info.version      = 1610;
+        info.version      = 1700;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -267,6 +298,12 @@ private:
         web_ = std::make_unique<tdk::WebServer>(*manager_, pin_);
         for (int p = kFirstPort; p < kFirstPort + 5 && !port_; ++p)
             if (web_->start(p)) port_ = p;
+        chat_ = std::make_unique<tdk::ChatClient>(themeFile().parent_path(),
+            [](const std::string& u, const std::string& b, const std::function<void(const char*, size_t)>& bytes,
+               const std::function<bool()>& stop, std::string& err) { return tdk::Curl::get().chat(u, b, bytes, stop, err); });
+        openChat(false);                                 // a project never opens (or connects) chat by itself
+        chatKeys_ = 0; chatRowTaps_ = 0;
+        unsigned chatSeen = ~0u;
         pressed_ = 0;                                    // ignore anything from before we started
         unsigned seen = ~0u;
         double lastSlow = 0;
@@ -278,6 +315,12 @@ private:
             if (more) handleMore(more);
             unsigned long long keys = pressed3_.exchange(0);
             if (keys) { handleKeys(keys); more = 1; }
+            unsigned long long ck = chatKeys_.exchange(0);
+            unsigned cr = chatRowTaps_.exchange(0);
+            if (ck || cr) handleChat(ck, cr);
+            unsigned chatNow = chat_->changeCount();
+            if (ck || cr || chatNow != chatSeen || (!chatNote_.empty() && clock() - chatNoteAt_ > 5.0))
+            { chatSeen = chatNow; showChat(); }
             unsigned now = manager_->changeCount();
             if (presses || more || dirty_.exchange(false) || now != seen || clock() - lastSlow > 5.0)
             {
@@ -479,6 +522,161 @@ private:
         dirty_ = true;
     }
 
+    // ---------------------------------------------------------------- 1.7: the chatroom
+    void openChat(bool on)
+    {
+        if (getBool(kChatOpen) != on) { set(kChatOpen, on ? 1.0f : 0.0f); notifyHostParameterChanged(kChatOpen); }
+        if (on) for (int i : {kSearchOpen, kDetailOpen}) if (getBool(i)) { set(i, 0.0f); notifyHostParameterChanged(i); }
+    }
+    void chatNote(const std::string& s) { chatNote_ = s; chatNoteAt_ = clock(); }
+
+    void handleChat(unsigned long long keys, unsigned rows)
+    {
+        if (keys & (1ull << kChatKeys))                  // the CHAT button
+        {
+            release(kChatTap);
+            const bool on = !getBool(kChatOpen);
+            if (!on) chat_->leave();                     // closed = not connected
+            else { chatText_ = chat_->state().nick; chatPick_.clear(); chatWho_ = false; chatJoining_ = chatCodeSent_ = false; chat_->clearCodeAsk(); }
+            openChat(on);
+        }
+        const tdk::ChatState s = chat_->state();
+        for (int i = 0; i < kChatRows; ++i)
+        {
+            if (!(rows & (1u << i))) continue;
+            release(kCRow0 + i);
+            if (!getBool(kChatOpen) || i >= (int)chatRowNick_.size() || chatRowNick_[(size_t)i].empty()) continue;
+            const bool same = chatPick_ == chatRowNick_[(size_t)i] && chatPickId_ == chatRowId_[(size_t)i];
+            chatPick_ = same ? "" : chatRowNick_[(size_t)i];
+            chatPickId_ = same ? 0 : chatRowId_[(size_t)i];
+            chatNote_.clear();
+        }
+        for (int k = 0; k < kChatKeys; ++k)
+        {
+            if (!(keys & (1ull << k))) continue;
+            release(kCKey0 + k);
+            if (!getBool(kChatOpen)) continue;
+            chatNote_.clear();                           // an old note never hides a newer one
+            if (s.available && !s.agreed && k != ckClose)    // opt-in: only I AGREE and CLOSE do anything
+            {
+                if (k == ckSend) chat_->setAgreed(true);
+                continue;
+            }
+            const size_t most = s.wanted ? kMaxChat : kMaxNick;
+            if (k < kChatNumChars) { if (chatText_.size() < most) chatText_ += kChatChars[k]; }
+            else if (k == ckSpace) { if (!chatText_.empty() && chatText_.back() != ' ' && chatText_.size() < most) chatText_ += ' '; }
+            else if (k == ckDel) { if (!chatText_.empty()) chatText_.pop_back(); }
+            else if (k == ckClear) chatText_.clear();
+            else if (k == ckSend)
+            {
+                while (!chatText_.empty() && chatText_.back() == ' ') chatText_.pop_back();
+                if (!s.available) continue;
+                if (!s.wanted)
+                {
+                    if (s.needCode)
+                    {
+                        if (chatText_.empty()) chatNote("Type the room code");
+                        else { chat_->joinWithCode(chatText_); chatJoining_ = chatCodeSent_ = true; }
+                    }
+                    else if (chatText_.size() < 2) chatNote("Type a name for your MPC");
+                    else { chat_->join(chatText_); chatJoining_ = true; }   // the name stays until we are in
+                }
+                else if (!s.connected) chatNote("Not connected yet");
+                else if (!chatText_.empty()) { chat_->say(chatText_); chatText_.clear(); }
+            }
+            else if (k >= ckQuick1 && k <= ckQuick3)
+            {
+                if (s.connected) chat_->say(kChatQuick[k - ckQuick1]);
+                else chatNote("Join first");
+            }
+            else if (k == ckWho) { chatWho_ = !chatWho_; chatPick_.clear(); chatPickId_ = 0; }
+            else if (k == ckHide) chat_->setHide(!s.hide);
+            else if (k == ckMute)
+            {
+                if (!s.wanted)                           // the button says OPT OUT until you join
+                {
+                    if (!s.available) continue;
+                    if (confirmed("chat-optout")) { chat_->setAgreed(false); chatText_ = s.nick; }
+                    else chatNote("Tap OPT OUT again to turn off");
+                }
+                else if (chatPick_.empty() && s.owner)
+                {
+                    if (!confirmed("chat-clear")) chatNote("Tap CLEAR CHAT again to clear");
+                    else { chat_->clearRoom(); chatNote("Chat cleared"); }
+                }
+                else if (chatPick_.empty()) chatNote("Tap a person first");
+                else if (chatPick_ == s.nick) chatNote("That is you");
+                else { chatNote((chat_->toggleMute(chatPick_) ? "Muted " : "Unmuted ") + chatPick_); }
+            }
+            else if (k == ckClose) { chat_->leave(); openChat(false); }
+        }
+    }
+
+    // Fills the chatroom's rows and texts: the newest message at the bottom, long ones on more than one row.
+    void showChat()
+    {
+        const tdk::ChatState s = chat_->state();
+        if (!chatNote_.empty() && clock() - chatNoteAt_ > 5.0) chatNote_.clear();
+        if (chatJoining_ && s.connected) { chatJoining_ = chatCodeSent_ = false; chatText_.clear(); }
+        const bool refused = chatJoining_ && !s.wanted;
+        if (refused && s.needCode && !chatCodePage_) chatText_.clear();   // the name is fine: now the room code
+        if (refused && !s.needCode && chatCodeSent_) { chatText_ = s.nick; chatCodeSent_ = false; }  // the code was right, the name was not
+        chatCodePage_ = refused && s.needCode;
+        std::vector<std::string> who, line;
+        chatRowNick_.clear(); chatRowId_.clear();
+        auto row = [&](const std::string& w, const std::string& l, const std::string& nick, long long id)
+        { who.push_back(w); line.push_back(l); chatRowNick_.push_back(nick); chatRowId_.push_back(id); };
+        if (!s.available) { row("", "Chat is not open yet.", "", 0); row("", "It comes in a later update.", "", 0); }
+        else if (!s.agreed)
+            for (const char* t : {"Chat is OFF. It uses internet.", "", "Everybody can read your MPC's", "name and messages for 24 hours.", "", "Use at your own risk. The maker", "of this app is not responsible", "for anything said in chat, or", "for any issue with your MPC.", "", "Tap I AGREE to turn chat on,", "or LEAVE CHAT to keep it off."}) row("", t, "", 0);
+        else if (chatCodePage_)
+            for (const std::string& t : {s.status, std::string(), std::string("This room is invite only."), std::string("Type the code you were given,"), std::string("then tap JOIN.")}) row("", t.substr(0, kMaxText), "", 0);
+        else if (refused)                                // said big, in the middle of the page, not only in the corner
+            for (const std::string& t : {std::string("COULD NOT JOIN:"), s.status, std::string(), std::string("Change the name, tap JOIN again.")}) row("", t.substr(0, kMaxText), "", 0);
+        else if (s.wanted && !s.connected) row("", s.status, "", 0);
+        else if (!s.wanted)
+            for (const char* t : {"Make a name for your MPC,", "then tap JOIN. No account.", "", "Everyone can read what you say.", "Never share your real name,", "address or passwords.", "", "The creator of this app is not", "responsible for the chat or for", "issues your MPC may have."}) row("", t, "", 0);
+        else if (chatWho_)
+        {
+            std::set<std::string> names(s.online.begin(), s.online.end());
+            for (auto& m : s.muted) names.insert(m);     // muted people stay on this list, so they can be unmuted
+            for (auto& n : names) if ((int)who.size() < kChatRows) row(n, n == s.nick ? "you" : s.muted.count(n) ? "muted" : "online", n, 0);
+        }
+        else
+        {
+            for (auto& m : s.messages)
+            {
+                if (s.muted.count(m.nick)) continue;
+                bool first = true;
+                for (auto& w : wrap(m.text, 4)) { row(first ? m.nick : "", w, m.nick, m.id); first = false; }
+            }
+            if (who.empty() && s.connected) row("", "Nobody has said anything yet.", "", 0);
+            const int extra = (int)who.size() - kChatRows;
+            if (extra > 0)
+            {
+                who.erase(who.begin(), who.begin() + extra); line.erase(line.begin(), line.begin() + extra);
+                chatRowNick_.erase(chatRowNick_.begin(), chatRowNick_.begin() + extra); chatRowId_.erase(chatRowId_.begin(), chatRowId_.begin() + extra);
+                if (who[0].empty()) who[0] = chatRowNick_[0];   // a long message cut at the top still shows its name
+            }
+        }
+        std::vector<std::pair<int, std::string>> t;
+        for (int i = 0; i < kChatRows; ++i)
+        {
+            t.emplace_back(kChatWho + i, i < (int)who.size() ? who[(size_t)i] : "");
+            t.emplace_back(kChatLine + i, i < (int)line.size() ? line[(size_t)i] : "");
+        }
+        t.emplace_back(kChatHead, s.connected ? "LOUNGE | " + std::to_string(s.online.size()) + " online" : "LOUNGE");
+        t.emplace_back(kChatNote, (!chatNote_.empty() ? chatNote_ : !chatPick_.empty() ? "Picked: " + chatPick_ : !s.status.empty() ? s.status : s.connected ? "You are " + s.nick : "").substr(0, kMaxText));
+        std::string in = chatText_ + "_";                // the end of a long line stays in sight
+        if (in.size() > kMaxText) in = in.substr(in.size() - kMaxText);
+        t.emplace_back(kChatInput, s.agreed && !chatText_.empty() ? in : !s.agreed ? "" : s.wanted ? "Type a message" : s.needCode ? "Room code" : "Name your MPC");
+        t.emplace_back(kChatSend, !s.available ? "" : !s.agreed ? "I AGREE" : s.wanted ? "SEND" : "JOIN");
+        t.emplace_back(kChatHide, s.hide ? "Hide me: ON" : "Hide me: OFF");
+        t.emplace_back(kChatMute, !s.wanted ? (s.agreed ? "OPT OUT" : "") : !chatPick_.empty() && s.muted.count(chatPick_) ? "UNMUTE" : chatPick_.empty() && s.owner ? "CLEAR CHAT" : "MUTE");
+        t.emplace_back(kChatWhoLook, chatWho_ ? "MESSAGES" : "WHO'S HERE");
+        publish(t, {}, true);
+    }
+
     // 1.6: the magnifier and the on-screen keyboard. Typing filters the list at once (every plugin, whatever the tab).
     void handleKeys(unsigned long long keys)
     {
@@ -489,6 +687,7 @@ private:
             if (getBool(kSearchOpen)) open(false);
             else
             {
+                if (getBool(kChatOpen)) { if (chat_) chat_->leave(); openChat(false); }
                 makerOnly_.clear();
                 set(kDetailOpen, 0.0f);
                 notifyHostParameterChanged(kDetailOpen);
@@ -952,6 +1151,7 @@ private:
     {
         stopping_ = true;
         if (watcher_.joinable()) watcher_.join();
+        if (chat_) chat_->shutdown();
         if (web_) web_->stop();
         if (manager_) manager_->stop();
         web_.reset();
@@ -976,6 +1176,15 @@ private:
     bool moreFound_ = false;
     std::vector<std::string> moreIds_;                   // 1.5: the plugin on each MORE FROM tile
     std::string makerOnly_;                              // 1.5: showing everything by this maker ("" = normal list)
+    std::unique_ptr<tdk::ChatClient> chat_;              // 1.7: the chatroom
+    std::atomic<unsigned long long> chatKeys_{0};        // chat keys and the CHAT button (the bit after them)
+    std::atomic<unsigned> chatRowTaps_{0};
+    std::string chatText_, chatNote_, chatPick_;
+    long long chatPickId_ = 0;
+    std::vector<std::string> chatRowNick_;
+    std::vector<long long> chatRowId_;
+    bool chatWho_ = false, chatJoining_ = false, chatCodePage_ = false, chatCodeSent_ = false;
+    double chatNoteAt_ = 0;
     int port_ = 0, lastView_ = -1, sort_ = 0, type_ = 0, thumbCount_ = 0, thumbHalf_ = 0, page_ = 0, lastOff_ = 0;
     double confirmAt_ = 0, noticeAt_ = 0, lastFullUpdate_ = 0;
     std::mutex textMu_, listMu_;

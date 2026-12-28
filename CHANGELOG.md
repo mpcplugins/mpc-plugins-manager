@@ -2,6 +2,19 @@
 
 All notable changes to MPC Plugins Manager by The Disk King.
 
+## 1.7.0 (2026-12-27)
+
+- **NEW: live chat, MPC to MPC.** Tap **CHAT** at the bottom of the screen to talk to other MPC owners over the
+  internet, right on the MPC. Type with the on-screen keyboard or tap a quick one (YO!, NICE BEAT!, WHAT PLUGIN IS THAT?).
+- **Chat is off until you say yes.** The first time, it asks you to agree. After that you name your MPC and tap **JOIN**.
+  No account, no email, no password. Your MPC never connects to chat by itself, and **OPT OUT** turns it off again.
+- **WHO'S HERE** shows who is in the room. **Hide me** keeps your name off that list. **MUTE** hides a person on your
+  MPC, and **LEAVE CHAT** hangs up.
+- It is a public room: everyone in it can read what you write, and so can the person who runs it. Messages are deleted
+  after about 24 hours. Never share your real name, address or passwords.
+- Use at your own risk: the maker of this app is not responsible for anything said in chat, or for any issue with your MPC.
+- GET LIST and UPDATE ALL are a little narrower to make room for the CHAT button.
+
 ## 1.6.1 (2026-12-19)
 
 - **Fixed: the 4, I and C keys on the search keyboard.** They stayed lit and typed nothing. Every key works now.

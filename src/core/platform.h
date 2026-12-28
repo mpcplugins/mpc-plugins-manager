@@ -130,7 +130,39 @@ public:
         return true;
     }
 
+    // Chat: POSTs a small form and hands over the answer as it arrives (the chatroom's line stays open for hours).
+    // Plain http is only let through for a relay in the same house; ChatClient::allowed() decides that.
+    bool chat(const std::string& url, const std::string& body, const std::function<void(const char*, size_t)>& bytes,
+              const std::function<bool()>& stop, std::string& error)
+    {
+        if (!ready()) { error = "no download library"; return false; }
+        void* h = init_();
+        if (!h) { error = "could not start"; return false; }
+        ChatSink sink{&bytes, &stop};
+        const long protocols = url.rfind("https://", 0) == 0 ? 2L : 1L;
+        setopt_(h, 10002, url.c_str());
+        setopt_(h, 47, 1L); setopt_(h, 10015, body.c_str());                    // POST, POSTFIELDS
+        setopt_(h, 20011, &Curl::chatWrite); setopt_(h, 10001, &sink);          // WRITEFUNCTION, WRITEDATA
+        setopt_(h, 20056, &Curl::chatProgress); setopt_(h, 10057, &sink);       // PROGRESSFUNCTION, PROGRESSDATA: asked about once a second
+        setopt_(h, 43, 0L);                                                     // NOPROGRESS off
+        setopt_(h, 45, 1L); setopt_(h, 99, 1L); setopt_(h, 78, 15L);            // FAILONERROR, NOSIGNAL, CONNECTTIMEOUT
+        setopt_(h, 181, protocols);                                             // no redirects are followed
+        setopt_(h, 10018, "MPCPluginsManager/1.7 (The Disk King)");
+        for (const char* ca : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem"})
+        {
+            struct stat st;
+            if (stat(ca, &st) == 0) { setopt_(h, 10065, ca); break; }
+        }
+        int rc = perform_(h);
+        cleanup_(h);
+        if (rc != 0) { error = strerror_ ? strerror_(rc) : "connection lost"; return false; }
+        return true;
+    }
+
 private:
+    struct ChatSink { const std::function<void(const char*, size_t)>* bytes; const std::function<bool()>* stop; };
+    static size_t chatWrite(char* p, size_t size, size_t n, void* user) { (*static_cast<ChatSink*>(user)->bytes)(p, size * n); return size * n; }
+    static int chatProgress(void* user, double, double, double, double) { return (*static_cast<ChatSink*>(user)->stop)() ? 1 : 0; }
     struct Sink { FILE* f; long long got, max; std::function<bool(long long)> progress; bool cancelled; };
     static size_t discard(char*, size_t size, size_t n, void*) { return size * n; }
 
